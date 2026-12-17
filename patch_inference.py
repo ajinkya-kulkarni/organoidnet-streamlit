@@ -9,7 +9,7 @@ from skimage import measure
 PATCH_SIZE = 256
 OVERLAP = 64
 MAX_DIM = 2000
-MAX_SIZE = 10
+MIN_INSTANCE_AREA = 10
 
 Array = npt.NDArray[Any]
 BoolMask = npt.NDArray[np.bool_]
@@ -63,7 +63,7 @@ def _remove_border_instances(
 
 
 def _instance_priority(region: Any, patch_size: int) -> float:
-    cy, cx = region.centroid_local
+    cy, cx = region.centroid
     tile_center = patch_size / 2.0
     max_dist = tile_center * 2**0.5
     dist = ((cx - tile_center) ** 2 + (cy - tile_center) ** 2) ** 0.5
@@ -99,9 +99,9 @@ def predict_large_image(
     img_rgb: Array,
     patch_size: int = PATCH_SIZE,
     overlap: int = OVERLAP,
-    iou_thresh: float = 0.5,
+    overlap_thresh: float = 0.5,
     max_dim: int = MAX_DIM,
-    max_size: int = MAX_SIZE,
+    min_instance_area: int = MIN_INSTANCE_AREA,
     progress_callback: Callable[[int, int], None] | None = None,
 ) -> IntMask:
     if patch_size <= 0:
@@ -158,16 +158,17 @@ def predict_large_image(
             overlap_pixels.sum() / candidate["area"] if candidate["area"] > 0 else 1.0
         )
 
-        if ratio <= iou_thresh:
+        if ratio <= overlap_thresh:
             unoccupied = canvas_view == 0
             write_mask = local_mask & unoccupied
             if write_mask.any():
                 canvas_view[write_mask] = next_id
                 next_id += 1
 
-    if max_size > 0:
-        for prop in measure.regionprops(canvas):
-            if prop.area <= max_size:
-                canvas[canvas == prop.label] = 0
+    if min_instance_area > 0:
+        counts = np.bincount(canvas.ravel())
+        small = counts <= min_instance_area
+        small[0] = False
+        canvas[small[canvas]] = 0
 
     return canvas
