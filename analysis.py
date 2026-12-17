@@ -33,7 +33,7 @@ def load_image(f):
         elif image.format == "PNG":
             # PNG IHDR stores the original sample bit depth at byte 24.
             f.seek(24)
-            if f.read(1) == b"\\x10":
+            if f.read(1) == bytes([16]):
                 raise ValueError("Only 8-bit PNG images are supported.")
             f.seek(0)
         if image.mode in ("I", "F") or image.mode.startswith("I;16"):
@@ -101,7 +101,7 @@ def mask_to_bytes(mask):
 
 
 def mask_filename(name, index=None):
-    stem = Path(name.replace("\\\\", "/")).stem or "image"
+    stem = Path(name.replace(chr(92), "/")).stem or "image"
     prefix = f"{index:02d}_" if index is not None else ""
     return f"{prefix}{stem}_instance_mask.tif"
 
