@@ -1,16 +1,10 @@
 import io
 import zipfile
 
-import albumentations as A
-import numpy as np
 import pandas as pd
 import streamlit as st
-import torch
-from cellseg_models_pytorch.models.cellpose.cellpose_unet import cellpose_nuclei
-from cellseg_models_pytorch.postproc.functional.cellpose.cellpose import (
-    post_proc_cellpose,
-)
-from cellseg_models_pytorch.transforms.albu_transforms import MinMaxNormalization
+
+from model import load_model, predict
 from patch_inference import predict_large_image
 from analysis import (
     build_summary_row,
@@ -23,30 +17,7 @@ from analysis import (
     render_instance_mask,
 )
 
-CKPT = "models/best.pt"
-DEVICE = "cpu"
-TRANSFORM = A.Compose([MinMaxNormalization(p=1.0)])
-
-@st.cache_resource
-def load_model():
-    model = cellpose_nuclei(
-        n_nuc_classes=2, enc_name="efficientnet_b3", enc_pretrain=False
-    )
-    model.load_state_dict(torch.load(CKPT, map_location="cpu")["model"])
-    model.to(DEVICE)
-    model.eval()
-    return model
-
-@torch.inference_mode()
-def predict(model, img_rgb):
-    img_norm = TRANSFORM(image=img_rgb)["image"]
-    tensor = torch.from_numpy(img_norm).permute(2, 0, 1).unsqueeze(0).to(DEVICE)
-    out = model(tensor)
-    type_prob = torch.softmax(out["nuc"].type_map, dim=1)
-    fg_prob = type_prob[0, 1].cpu().numpy()
-    flow = out["nuc"].aux_map[0].cpu().numpy()
-    instances = post_proc_cellpose(fg_prob > 0.5, flow, min_size=0)
-    return instances
+load_cached_model = st.cache_resource(load_model)
 
 st.set_page_config(page_title="OrganoIDNet", layout="wide")
 st.title("OrganoIDNet")
@@ -57,7 +28,7 @@ if "results" not in st.session_state:
 
 with st.form(key="analyze_form"):
     uploaded_files = st.file_uploader(
-        "Upload organoid images (256\u00d7256 patches or larger, up to 2000px per side; up to 20)",
+        "Upload 8-bit phase-contrast organoid images (256–2000px per side; up to 20)",
         type=["png", "jpg", "jpeg", "tif", "tiff"],
         accept_multiple_files=True,
     )
@@ -82,7 +53,7 @@ if submitted:
     zip_buf = io.BytesIO()
     name = ""
     try:
-        model = load_model()
+        model = load_cached_model()
 
         def predict_fn(p):
             return predict(model, p)
