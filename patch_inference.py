@@ -8,7 +8,7 @@ from skimage import measure
 
 PATCH_SIZE = 256
 OVERLAP = 64
-MAX_DIM = 2000
+MAX_DIM = 5000
 MAX_SIZE = 10
 
 Array = npt.NDArray[Any]
